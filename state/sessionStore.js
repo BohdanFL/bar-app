@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { auth } from '../Firebase/firebaseConfig';
+import useBarStore from '.';
 
 const useSessionStore = create(
     persist(
@@ -20,12 +21,14 @@ const useSessionStore = create(
                 });
             },
 
-            clearGuest: () =>
+            clearGuest: () => {
                 set({
                     guestSessionActive: false,
                     guestUsername: '',
                     barmanEmail: '',
-                }),
+                });
+                useBarStore.getState().clearGuestCurrentOrderIndex();
+            },
             setBarmanSession: (email) =>
                 set({ barmanSessionActive: true, barmanFullEmail: email }),
             // clearBarmanSession: () =>

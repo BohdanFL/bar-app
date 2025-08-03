@@ -19,6 +19,7 @@ const Guest = () => {
         isMenuLoaded,
         fetchMenuData,
         guestCurrentOrderIndex,
+        setGuestCurrentOrderIndex,
     } = useBarStore();
 
     const { guestSessionActive, clearGuest } = useSessionStore();
@@ -38,6 +39,10 @@ const Guest = () => {
         }
         setIndex(guestCurrentOrderIndex);
     }, []);
+
+    useEffect(() => {
+        setGuestCurrentOrderIndex(index);
+    }, [index]);
 
     useEffect(() => {
         if (!isMenuLoaded) {

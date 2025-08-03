@@ -9,7 +9,7 @@ const useBoundedIndex = (min = 0, initialMax = 0, initialIndex = 0) => {
     const next = useCallback(() => {
         setIndex((prev) => {
             const index = Math.min(prev + 1, max);
-            setGuestCurrentOrderIndex(index);
+            // setGuestCurrentOrderIndex(index);
             return index;
         });
     }, [max]);
@@ -17,7 +17,7 @@ const useBoundedIndex = (min = 0, initialMax = 0, initialIndex = 0) => {
     const prev = useCallback(() => {
         setIndex((prev) => {
             const index = Math.max(prev - 1, min);
-            setGuestCurrentOrderIndex(index);
+            // setGuestCurrentOrderIndex(index);
             return index;
         });
     }, [min]);
