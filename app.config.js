@@ -2,7 +2,7 @@ export default () => ({
     expo: {
         name: 'Притулок бармена',
         slug: 'bar-app',
-        version: '1.0.0',
+        version: '1.1.0',
         orientation: 'portrait',
         userInterfaceStyle: 'dark',
         icon: './assets/adaptive-icon.png',
