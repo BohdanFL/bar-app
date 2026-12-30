@@ -228,8 +228,11 @@ const useBarStore = create((set, get) => ({
         try {
             const barsCollection = collection(firestore, 'bars');
             const querySnapshot = await getDocs(barsCollection);
+            const visibleBarDocs = querySnapshot.docs.filter(
+                (barDoc) => !HIDDEN_ROOMS.has(barDoc.id.toLowerCase())
+            );
             const roomsWithCounts = await Promise.all(
-                querySnapshot.docs.map(async (barDoc) => {
+                visibleBarDocs.map(async (barDoc) => {
                     try {
                         const [menuSnap, storageSnap] = await Promise.all([
                             getDocs(
@@ -259,7 +262,12 @@ const useBarStore = create((set, get) => ({
                             id: barDoc.id,
                             menuCount: activeMenuCount,
                         };
-                    } catch {
+                    } catch (err) {
+                        console.warn(
+                            'Failed to load room menu/storage:',
+                            barDoc.id,
+                            err
+                        );
                         return {
                             ...barDoc.data(),
                             id: barDoc.id,
@@ -270,11 +278,7 @@ const useBarStore = create((set, get) => ({
             );
 
             const visibleRooms = roomsWithCounts
-                .filter(
-                    (room) =>
-                        room.menuCount >= 1 &&
-                        !HIDDEN_ROOMS.has(room.id.toLowerCase())
-                )
+                .filter((room) => room.menuCount >= 1)
                 .sort((a, b) => b.menuCount - a.menuCount);
 
             set({

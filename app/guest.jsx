@@ -145,6 +145,19 @@ const Guest = () => {
             .map((e) => e.label);
     }, [availableMenu]);
 
+    useEffect(() => {
+        if (!selectedIngredient) return;
+        const target = selectedIngredient.toLowerCase();
+        const stillExists = availableMenu.some(({ drink }) =>
+            (drink.ingredients || []).some(
+                (i) => (i.name || '').trim().toLowerCase() === target
+            )
+        );
+        if (!stillExists) {
+            setSelectedIngredient('');
+        }
+    }, [availableMenu, selectedIngredient]);
+
     const filteredMenu = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         const ingFilter = selectedIngredient.toLowerCase();

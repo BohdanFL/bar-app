@@ -17,15 +17,23 @@ import {
     formatMissingIngredients,
 } from '../utils/menuAvailability';
 
-const ComposeRow = ({ drink, subtitle, subtitleAlert = false, checked, onToggle }) => (
+const ComposeRow = ({
+    drink,
+    subtitle,
+    subtitleAlert = false,
+    checked,
+    disabled = false,
+    onToggle,
+}) => (
     <Pressable
         style={({ pressed }) => [
             styles.row,
             checked && styles.rowSelected,
-            pressed && { opacity: 0.85 },
+            pressed && !disabled && { opacity: 0.85 },
         ]}
+        disabled={disabled}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked }}
+        accessibilityState={{ checked, disabled }}
         onPress={onToggle}>
         {drink.image ? (
             <Image
@@ -103,6 +111,7 @@ const ComposeMenuDialog = ({
     const plan = snapshotPlan;
 
     const toggleEnableId = (id) => {
+        if (isSubmitting) return;
         const key = String(id);
         setSelectedEnableIds((prev) => {
             const next = new Set(prev);
@@ -114,6 +123,7 @@ const ComposeMenuDialog = ({
     };
 
     const toggleDisableId = (id) => {
+        if (isSubmitting) return;
         const key = String(id);
         setSelectedDisableIds((prev) => {
             const next = new Set(prev);
@@ -189,16 +199,23 @@ const ComposeMenuDialog = ({
             })),
         ];
 
-        const result = await onApplyChanges(changes);
-        setIsSubmitting(false);
-
-        if (result?.ok) {
-            setIsVisible(false);
-        } else {
+        try {
+            const result = await onApplyChanges(changes);
+            if (result?.ok) {
+                setIsVisible(false);
+            } else {
+                setSubmitError(
+                    result?.error ||
+                        'Не вдалося зберегти зміни. Перевірте з’єднання та спробуйте ще раз.'
+                );
+            }
+        } catch (err) {
+            console.error('Failed to apply menu composition changes:', err);
             setSubmitError(
-                result?.error ||
-                    'Не вдалося зберегти зміни. Перевірте з’єднання та спробуйте ще раз.'
+                'Не вдалося зберегти зміни. Перевірте з’єднання та спробуйте ще раз.'
             );
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -295,6 +312,7 @@ const ComposeMenuDialog = ({
                                             drink={drink}
                                             subtitle={priceHint}
                                             checked={selectedEnableIds.has(key)}
+                                            disabled={isSubmitting}
                                             onToggle={() => toggleEnableId(key)}
                                         />
                                     );
@@ -338,6 +356,7 @@ const ComposeMenuDialog = ({
                                             checked={selectedDisableIds.has(
                                                 key
                                             )}
+                                            disabled={isSubmitting}
                                             onToggle={() =>
                                                 toggleDisableId(key)
                                             }
@@ -385,7 +404,9 @@ const ComposeMenuDialog = ({
                             ]}
                             disabled={isSubmitting}
                             onPress={handleClose}>
-                            <Text style={styles.secondaryBtnText}>
+                            <Text
+                                style={styles.secondaryBtnText}
+                                numberOfLines={1}>
                                 Скасувати
                             </Text>
                         </Pressable>
@@ -407,7 +428,9 @@ const ComposeMenuDialog = ({
                                     color={T.accentText}
                                 />
                             ) : (
-                                <Text style={styles.primaryBtnText}>
+                                <Text
+                                    style={styles.primaryBtnText}
+                                    numberOfLines={1}>
                                     {applyLabel}
                                 </Text>
                             )}
@@ -632,6 +655,7 @@ const styles = StyleSheet.create({
         backgroundColor: T.surfaceElevated,
         borderWidth: 1,
         borderColor: T.borderStrong,
+        paddingHorizontal: 12,
         paddingVertical: 11,
         borderRadius: 10,
         alignItems: 'center',
@@ -646,6 +670,7 @@ const styles = StyleSheet.create({
     primaryBtn: {
         flex: 1.4,
         backgroundColor: T.accent,
+        paddingHorizontal: 12,
         paddingVertical: 11,
         borderRadius: 10,
         alignItems: 'center',

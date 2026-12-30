@@ -437,6 +437,7 @@ const styles = StyleSheet.create({
     mobileActionBtn: {
         flex: 1,
         justifyContent: 'center',
+        paddingHorizontal: 10,
     },
     secondaryBtn: {
         flexDirection: 'row',
