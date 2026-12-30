@@ -9,6 +9,8 @@ import {
     getDoc,
     query,
     where,
+    onSnapshot,
+    writeBatch,
 } from 'firebase/firestore';
 import {
     ref as storageRef,
@@ -18,6 +20,14 @@ import {
 } from 'firebase/storage';
 import { getAuth } from 'firebase/auth';
 import { firestore, storage } from '../Firebase/firebaseConfig';
+import { calculateDrinkInfo } from '../utils/drinkPricing';
+import { isDrinkVisibleToGuest } from '../utils/menuAvailability';
+
+const HIDDEN_ROOMS = new Set([
+    'barbarossa@barapp.com',
+    'baryuliia@barapp.com',
+    'yuliia@barapp.com',
+]);
 
 const COLLECTIONS = {
     menu: 'menu',
@@ -60,20 +70,50 @@ const useBarStore = create((set, get) => ({
     rooms: [],
     menu: [],
     orders: [],
+    guestOrders: [],
     storage: [],
+    sessions: [],
     areRoomsLoaded: false,
     isMenuLoaded: false,
     isOrdersLoaded: false,
+    isGuestOrdersLoaded: false,
+    guestOrdersError: null,
+    guestOrdersMode: 'live',
     isStorageLoaded: false,
+    isSessionsLoaded: false,
     guestCurrentOrderIndex: 0,
     guestUsername: '',
     barmanEmail: '',
     barmanSessionActive: false,
 
     setGuest: (guestUsername, barmanUsername) => {
+        if (!barmanUsername) {
+            set({ guestUsername: guestUsername || '', barmanEmail: '' });
+            return;
+        }
+        const normalizedEmail = barmanUsername.includes('@')
+            ? barmanUsername
+            : `${barmanUsername}@barapp.com`;
+        const prevEmail = get().barmanEmail;
+        const roomChanged =
+            prevEmail &&
+            prevEmail.toLowerCase() !== normalizedEmail.toLowerCase();
+
         set({
-            guestUsername,
-            barmanEmail: barmanUsername + '@barapp.com',
+            guestUsername: guestUsername || '',
+            barmanEmail: normalizedEmail,
+            ...(roomChanged
+                ? {
+                      menu: [],
+                      storage: [],
+                      guestOrders: [],
+                      isMenuLoaded: false,
+                      isStorageLoaded: false,
+                      isGuestOrdersLoaded: false,
+                      guestOrdersError: null,
+                      guestOrdersMode: 'live',
+                  }
+                : {}),
         });
     },
 
@@ -89,52 +129,98 @@ const useBarStore = create((set, get) => ({
         });
     },
 
-    fetchMenuData: async (guestRequest = false) => {
+    subscribeToMenu: (guestRequest = false) => {
         try {
             const { barmanEmail } = get();
-
-            // const filtersByActiveForOrder = guestRequest
-            //     ? [{ field: 'activeForOrder', op: '!=', value: false }]
-            //     : [];
-            let menu = await loadCollection(
-                COLLECTIONS.menu,
-                getUserPath(guestRequest ? barmanEmail : '')
-                // [filtersByActiveForOrder]
+            if (guestRequest && !barmanEmail) return () => {};
+            const userPath = getUserPath(guestRequest ? barmanEmail : '');
+            const q = getCollection(COLLECTIONS.menu, userPath);
+            const unsubscribe = onSnapshot(
+                q,
+                (snapshot) => {
+                    let menu = snapshot.docs.map((d) => ({
+                        ...d.data(),
+                        id: d.id,
+                    }));
+                    if (guestRequest) {
+                        menu = menu.filter((i) => i.activeForOrder !== false);
+                    }
+                    set({ menu, isMenuLoaded: true });
+                },
+                (err) => {
+                    console.error('Failed to subscribe to menu:', err);
+                    set({ isMenuLoaded: true });
+                }
             );
-            if (guestRequest) {
-                menu = menu.filter((i) => i.activeForOrder !== false);
-            }
-
-            set({ menu, isMenuLoaded: true });
+            return unsubscribe;
         } catch (e) {
-            console.error('Failed to fetch menu:', e);
+            console.error('Failed to start menu subscription:', e);
+            return () => {};
         }
     },
 
-    fetchOrdersData: async (guestRequest = false) => {
+    subscribeToStorage: (guestRequest = false) => {
         try {
             const { barmanEmail } = get();
-
-            const orders = await loadCollection(
-                COLLECTIONS.orders,
-                getUserPath(guestRequest ? barmanEmail : '')
+            if (guestRequest && !barmanEmail) return () => {};
+            const userPath = getUserPath(guestRequest ? barmanEmail : '');
+            const q = getCollection(COLLECTIONS.storage, userPath);
+            const unsubscribe = onSnapshot(
+                q,
+                (snapshot) => {
+                    const storage = snapshot.docs.map((d) => ({
+                        ...d.data(),
+                        id: d.id,
+                    }));
+                    set({ storage, isStorageLoaded: true });
+                },
+                (err) => {
+                    console.error('Failed to subscribe to storage:', err);
+                    set({ isStorageLoaded: true });
+                }
             );
-            set({ orders, isOrdersLoaded: true });
+            return unsubscribe;
         } catch (e) {
-            console.error('Failed to fetch orders:', e);
+            console.error('Failed to start storage subscription:', e);
+            return () => {};
         }
     },
 
-    fetchStorageData: async (guestRequest = false) => {
+    finishPartySession: async (sessionSummary) => {
+        const currentOrders = get().orders;
+        if (!currentOrders || currentOrders.length === 0) return;
+
         try {
-            const { barmanEmail } = get();
-            const storage = await loadCollection(
-                COLLECTIONS.storage,
-                getUserPath(guestRequest ? barmanEmail : '')
+            const userPath = getUserPath('');
+            const ordersCol = getCollection(COLLECTIONS.orders, userPath);
+            const sessionRef = doc(ordersCol);
+            await setDoc(sessionRef, {
+                ...sessionSummary,
+                type: 'party_session',
+                endedAt: Date.now(),
+                orders: currentOrders,
+            });
+
+            await Promise.all(
+                currentOrders.map((order) =>
+                    deleteDoc(doc(ordersCol, order.id.toString()))
+                )
             );
-            set({ storage, isStorageLoaded: true });
         } catch (e) {
-            console.error('Failed to fetch storage:', e);
+            console.error('Failed to finish party session:', e);
+        }
+    },
+
+    removeSession: async (id) => {
+        try {
+            await deleteDoc(
+                doc(
+                    getCollection(COLLECTIONS.orders, getUserPath('')),
+                    id.toString()
+                )
+            );
+        } catch (e) {
+            console.error('Failed to remove session:', e);
         }
     },
 
@@ -142,11 +228,57 @@ const useBarStore = create((set, get) => ({
         try {
             const barsCollection = collection(firestore, 'bars');
             const querySnapshot = await getDocs(barsCollection);
+            const roomsWithCounts = await Promise.all(
+                querySnapshot.docs.map(async (barDoc) => {
+                    try {
+                        const [menuSnap, storageSnap] = await Promise.all([
+                            getDocs(
+                                collection(
+                                    firestore,
+                                    `bars/${barDoc.id}/menu`
+                                )
+                            ),
+                            getDocs(
+                                collection(
+                                    firestore,
+                                    `bars/${barDoc.id}/storage`
+                                )
+                            ),
+                        ]);
+                        const roomStorage = storageSnap.docs.map((d) => ({
+                            ...d.data(),
+                            id: d.id,
+                        }));
+                        const activeMenuCount = menuSnap.docs.filter((d) => {
+                            const drink = { ...d.data(), id: d.id };
+                            const info = calculateDrinkInfo(drink, roomStorage);
+                            return isDrinkVisibleToGuest(drink, info);
+                        }).length;
+                        return {
+                            ...barDoc.data(),
+                            id: barDoc.id,
+                            menuCount: activeMenuCount,
+                        };
+                    } catch {
+                        return {
+                            ...barDoc.data(),
+                            id: barDoc.id,
+                            menuCount: 0,
+                        };
+                    }
+                })
+            );
+
+            const visibleRooms = roomsWithCounts
+                .filter(
+                    (room) =>
+                        room.menuCount >= 1 &&
+                        !HIDDEN_ROOMS.has(room.id.toLowerCase())
+                )
+                .sort((a, b) => b.menuCount - a.menuCount);
+
             set({
-                rooms: querySnapshot.docs.map((doc) => ({
-                    ...doc.data(),
-                    id: doc.id,
-                })),
+                rooms: visibleRooms,
                 areRoomsLoaded: true,
             });
         } catch (e) {
@@ -225,10 +357,29 @@ const useBarStore = create((set, get) => ({
             if (!itemSnap.exists()) return;
 
             const oldData = itemSnap.data();
-            let downloadURL = oldData.image;
-            let storagePath = oldData.imagePath;
+            let downloadURL = oldData.image ?? '';
+            let storagePath = oldData.imagePath ?? '';
 
-            if (newData.image && newData.image.startsWith('file://')) {
+            const isRemovedImage =
+                (newData.image === null || newData.image === '') &&
+                !!oldData.imagePath;
+
+            const isNewLocalImage =
+                typeof newData.image === 'string' &&
+                (newData.image.startsWith('file://') ||
+                    newData.image.startsWith('data:') ||
+                    newData.image.startsWith('blob:'));
+
+            if (isRemovedImage) {
+                try {
+                    const oldImageRef = storageRef(storage, oldData.imagePath);
+                    await deleteObject(oldImageRef);
+                } catch (err) {
+                    console.warn('Не вдалося видалити старе зображення:', err);
+                }
+                downloadURL = '';
+                storagePath = '';
+            } else if (isNewLocalImage) {
                 if (oldData.imagePath) {
                     try {
                         const oldImageRef = storageRef(
@@ -274,6 +425,48 @@ const useBarStore = create((set, get) => ({
         }
     },
 
+    batchUpdateMenuVisibility: async (changes = []) => {
+        if (!Array.isArray(changes) || changes.length === 0) {
+            return { ok: true };
+        }
+
+        const CHUNK_SIZE = 450;
+        try {
+            const menuCol = getCollection(COLLECTIONS.menu, getUserPath(''));
+
+            for (let i = 0; i < changes.length; i += CHUNK_SIZE) {
+                const chunk = changes.slice(i, i + CHUNK_SIZE);
+                const batch = writeBatch(firestore);
+                for (const change of chunk) {
+                    const itemRef = doc(menuCol, String(change.id));
+                    batch.update(itemRef, {
+                        activeForOrder: Boolean(change.activeForOrder),
+                    });
+                }
+                await batch.commit();
+            }
+
+            const changeMap = new Map(
+                changes.map((c) => [String(c.id), Boolean(c.activeForOrder)])
+            );
+            set((state) => ({
+                menu: state.menu.map((item) => {
+                    const key = String(item.id);
+                    if (!changeMap.has(key)) return item;
+                    return { ...item, activeForOrder: changeMap.get(key) };
+                }),
+            }));
+
+            return { ok: true };
+        } catch (error) {
+            console.error('Failed to batch update menu visibility:', error);
+            return {
+                ok: false,
+                error: 'Не вдалося зберегти зміни. Перевірте з’єднання та спробуйте ще раз.',
+            };
+        }
+    },
+
     removeMenuItem: async (id) => {
         const itemRef = doc(
             getCollection(COLLECTIONS.menu, getUserPath('')),
@@ -297,15 +490,104 @@ const useBarStore = create((set, get) => ({
         }));
     },
 
-    addOrder: async (item) => {
-        const { barmanEmail } = get();
+    addOrder: async (item, barmanEmailOverride) => {
+        const rawEmail = barmanEmailOverride || get().barmanEmail;
+        if (!rawEmail) return null;
+        const normalizedEmail = rawEmail.includes('@')
+            ? rawEmail
+            : `${rawEmail}@barapp.com`;
         try {
             const docRef = doc(
-                getCollection(COLLECTIONS.orders, getUserPath(barmanEmail))
+                getCollection(COLLECTIONS.orders, getUserPath(normalizedEmail))
             );
             await setDoc(docRef, item);
+            return docRef.id;
         } catch (e) {
             console.error(e);
+            return null;
+        }
+    },
+
+    subscribeToGuestOrders: (barmanEmailOverride, guestUsernameOverride) => {
+        const state = get();
+        const rawEmail = barmanEmailOverride || state.barmanEmail;
+        const username = guestUsernameOverride || state.guestUsername;
+        if (!rawEmail || !username) {
+            return () => {};
+        }
+        const normalizedEmail = rawEmail.includes('@')
+            ? rawEmail
+            : `${rawEmail}@barapp.com`;
+
+        const q = query(
+            getCollection(COLLECTIONS.orders, getUserPath(normalizedEmail)),
+            where('clientName', '==', username)
+        );
+
+        const unsubscribe = onSnapshot(
+            q,
+            (snapshot) => {
+                const guestOrders = snapshot.docs
+                    .map((d) => ({ ...d.data(), id: d.id }))
+                    .sort((a, b) => {
+                        const dateA = new Date(`${a.date} ${a.time}`);
+                        const dateB = new Date(`${b.date} ${b.time}`);
+                        return dateB - dateA;
+                    });
+                set({
+                    guestOrders,
+                    isGuestOrdersLoaded: true,
+                    guestOrdersError: null,
+                    guestOrdersMode: 'live',
+                });
+            },
+            (err) => {
+                const isPermissionDenied =
+                    err?.code === 'permission-denied' ||
+                    /missing or insufficient permissions/i.test(
+                        err?.message || ''
+                    );
+                if (isPermissionDenied) {
+                    console.warn(
+                        'Guest orders subscription denied by Firestore rules; falling back to local history.'
+                    );
+                    set({
+                        guestOrders: [],
+                        isGuestOrdersLoaded: true,
+                        guestOrdersError: null,
+                        guestOrdersMode: 'local',
+                    });
+                    return;
+                }
+                console.error('Failed to subscribe to guest orders:', err);
+                set({
+                    isGuestOrdersLoaded: true,
+                    guestOrdersError:
+                        'Не вдалося завантажити ваші замовлення. Спробуйте оновити сторінку.',
+                });
+            }
+        );
+
+        return unsubscribe;
+    },
+
+    cancelGuestOrder: async (id) => {
+        const { barmanEmail } = get();
+        if (!barmanEmail) return;
+        try {
+            await deleteDoc(
+                doc(
+                    getCollection(COLLECTIONS.orders, getUserPath(barmanEmail)),
+                    id.toString()
+                )
+            );
+            set((state) => ({
+                guestOrders: state.guestOrders.filter((item) => item.id !== id),
+            }));
+            return true;
+        } catch (e) {
+            console.error('Failed to cancel guest order:', e);
+            return false;
         }
     },
 
@@ -321,21 +603,62 @@ const useBarStore = create((set, get) => ({
         }));
     },
 
-    archieveOrderItem: async (id, value) => {
-        await updateDoc(
-            doc(
-                getCollection(COLLECTIONS.orders, getUserPath('')),
-                id.toString()
-            ),
-            {
-                archieved: value,
-            }
-        );
-        set((state) => ({
-            orders: state.orders.map((item) =>
-                item.id === id ? { ...item, archieved: value } : item
-            ),
-        }));
+    subscribeToBarmanOrders: () => {
+        try {
+            const q = getCollection(COLLECTIONS.orders, getUserPath(''));
+            const unsubscribe = onSnapshot(
+                q,
+                (snapshot) => {
+                    const allDocs = snapshot.docs.map((d) => ({
+                        ...d.data(),
+                        id: d.id,
+                    }));
+                    const orders = allDocs.filter(
+                        (d) => d.type !== 'party_session'
+                    );
+                    const sessions = allDocs
+                        .filter((d) => d.type === 'party_session')
+                        .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+                    set({
+                        orders,
+                        sessions,
+                        isOrdersLoaded: true,
+                        isSessionsLoaded: true,
+                    });
+                },
+                (err) => {
+                    console.error('Failed to subscribe to barman orders:', err);
+                    set({ isOrdersLoaded: true, isSessionsLoaded: true });
+                }
+            );
+            return unsubscribe;
+        } catch (e) {
+            console.error('Failed to start barman orders subscription:', e);
+            return () => {};
+        }
+    },
+
+    updateOrderStatus: async (id, status) => {
+        const archieved = status === 'ready' || status === 'cancelled';
+        try {
+            await updateDoc(
+                doc(
+                    getCollection(COLLECTIONS.orders, getUserPath('')),
+                    id.toString()
+                ),
+                {
+                    status,
+                    archieved,
+                }
+            );
+            set((state) => ({
+                orders: state.orders.map((item) =>
+                    item.id === id ? { ...item, status, archieved } : item
+                ),
+            }));
+        } catch (e) {
+            console.error('Failed to update order status:', e);
+        }
     },
 
     addStorageItem: async (item) => {
