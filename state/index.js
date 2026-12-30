@@ -252,7 +252,7 @@ const useBarStore = create((set, get) => ({
                             ...d.data(),
                             id: d.id,
                         }));
-                        const activeMenuCount = menuSnap.docs.filter((d) => {
+                        const availableMenuCount = menuSnap.docs.filter((d) => {
                             const drink = { ...d.data(), id: d.id };
                             const info = calculateDrinkInfo(drink, roomStorage);
                             return isDrinkVisibleToGuest(drink, info);
@@ -260,7 +260,8 @@ const useBarStore = create((set, get) => ({
                         return {
                             ...barDoc.data(),
                             id: barDoc.id,
-                            menuCount: activeMenuCount,
+                            menuCount: availableMenuCount,
+                            totalMenuCount: menuSnap.docs.length,
                         };
                     } catch (err) {
                         console.warn(
@@ -272,14 +273,19 @@ const useBarStore = create((set, get) => ({
                             ...barDoc.data(),
                             id: barDoc.id,
                             menuCount: 0,
+                            totalMenuCount: 0,
                         };
                     }
                 })
             );
 
             const visibleRooms = roomsWithCounts
-                .filter((room) => room.menuCount >= 1)
-                .sort((a, b) => b.menuCount - a.menuCount);
+                .filter((room) => room.totalMenuCount >= 1)
+                .sort(
+                    (a, b) =>
+                        b.menuCount - a.menuCount ||
+                        b.totalMenuCount - a.totalMenuCount
+                );
 
             set({
                 rooms: visibleRooms,
