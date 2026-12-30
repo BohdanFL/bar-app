@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MenuItemDialog from '../../Components/MenuItemDialog';
+import ComposeMenuDialog from '../../Components/ComposeMenuDialog';
 import MenuItem from '../../Components/MenuItem';
 import useBarStore from '../../state';
 import useResponsive from '../../hooks/useResponsive';
@@ -25,6 +26,7 @@ const Menu = () => {
     const { isDesktop, columns } = useResponsive();
     const [addModalVisible, setAddModalVisible] = useState(false);
     const [updateModalVisible, setUpdateModalVisible] = useState(false);
+    const [composeModalVisible, setComposeModalVisible] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [availabilityFilter, setAvailabilityFilter] = useState('all'); // 'all' | 'visible' | 'available' | 'missing'
     const {
@@ -32,6 +34,7 @@ const Menu = () => {
         storage,
         addMenuItem,
         updateMenuItem,
+        batchUpdateMenuVisibility,
         removeMenuItem,
         isMenuLoaded,
         isStorageLoaded,
@@ -54,6 +57,8 @@ const Menu = () => {
     );
 
     const missingCount = composePlan.totalCount - composePlan.availableCount;
+    const suggestedChangesCount =
+        composePlan.toEnable.length + composePlan.toDisable.length;
 
     const filterTabs = useMemo(
         () => [
@@ -158,21 +163,65 @@ const Menu = () => {
                                 )}
                             </View>
 
-                            <Pressable
-                                style={({ pressed }) => [
-                                    styles.primaryBtn,
-                                    pressed && { opacity: 0.88 },
-                                ]}
-                                onPress={() => setAddModalVisible(true)}>
-                                <Ionicons
-                                    name="add"
-                                    size={18}
-                                    color={T.accentText}
-                                />
-                                <Text style={styles.primaryBtnText}>
-                                    {isDesktop ? 'Додати напій' : 'Додати'}
-                                </Text>
-                            </Pressable>
+                            <View
+                                style={[
+                                    styles.headerActionsRow,
+                                    !isDesktop && styles.headerActionsRowMobile,
+                                ]}>
+                                {isLoaded && menu.length > 0 && (
+                                    <Pressable
+                                        style={({ pressed }) => [
+                                            styles.secondaryBtn,
+                                            !isDesktop &&
+                                                styles.mobileActionBtn,
+                                            pressed && { opacity: 0.85 },
+                                        ]}
+                                        accessibilityRole="button"
+                                        onPress={() =>
+                                            setComposeModalVisible(true)
+                                        }>
+                                        <Ionicons
+                                            name="sparkles-outline"
+                                            size={16}
+                                            color={T.accent}
+                                        />
+                                        <Text
+                                            style={styles.secondaryBtnText}
+                                            numberOfLines={1}>
+                                            {isDesktop
+                                                ? 'Скласти зі сховища'
+                                                : 'Зі сховища'}
+                                        </Text>
+                                        {suggestedChangesCount > 0 && (
+                                            <View style={styles.changeBadge}>
+                                                <Text
+                                                    style={
+                                                        styles.changeBadgeText
+                                                    }>
+                                                    {suggestedChangesCount}
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </Pressable>
+                                )}
+
+                                <Pressable
+                                    style={({ pressed }) => [
+                                        styles.primaryBtn,
+                                        !isDesktop && styles.mobileActionBtn,
+                                        pressed && { opacity: 0.88 },
+                                    ]}
+                                    onPress={() => setAddModalVisible(true)}>
+                                    <Ionicons
+                                        name="add"
+                                        size={18}
+                                        color={T.accentText}
+                                    />
+                                    <Text style={styles.primaryBtnText}>
+                                        {isDesktop ? 'Додати напій' : 'Додати'}
+                                    </Text>
+                                </Pressable>
+                            </View>
                         </View>
                     </View>
 
@@ -296,6 +345,16 @@ const Menu = () => {
                     onRemoveMenuItem={removeMenuItem}
                 />
             )}
+
+            {composeModalVisible && (
+                <ComposeMenuDialog
+                    isVisible={composeModalVisible}
+                    setIsVisible={setComposeModalVisible}
+                    menu={menu}
+                    storage={storage}
+                    onApplyChanges={batchUpdateMenuVisibility}
+                />
+            )}
         </View>
     );
 };
@@ -348,7 +407,8 @@ const styles = StyleSheet.create({
     },
     headerControlsMobile: {
         width: '100%',
-        flexWrap: 'nowrap',
+        flexDirection: 'column',
+        alignItems: 'stretch',
     },
     searchBox: {
         flexDirection: 'row',
@@ -363,8 +423,53 @@ const styles = StyleSheet.create({
         minWidth: 210,
     },
     searchBoxMobile: {
-        flex: 1,
+        width: '100%',
         minWidth: 0,
+    },
+    headerActionsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+    },
+    headerActionsRowMobile: {
+        width: '100%',
+    },
+    mobileActionBtn: {
+        flex: 1,
+        justifyContent: 'center',
+    },
+    secondaryBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        backgroundColor: T.surfaceElevated,
+        borderWidth: 1,
+        borderColor: T.borderStrong,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        borderRadius: 10,
+    },
+    secondaryBtnText: {
+        fontFamily: T.fontSans,
+        fontSize: 14,
+        fontWeight: '600',
+        color: T.textPrimary,
+    },
+    changeBadge: {
+        minWidth: 20,
+        height: 20,
+        borderRadius: 10,
+        paddingHorizontal: 6,
+        backgroundColor: T.accent,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    changeBadgeText: {
+        fontFamily: T.fontSans,
+        fontSize: 11,
+        fontWeight: '700',
+        color: T.accentText,
+        fontVariant: ['tabular-nums'],
     },
     searchInput: {
         fontFamily: T.fontSans,
