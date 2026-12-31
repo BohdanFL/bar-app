@@ -23,11 +23,7 @@ import { firestore, storage } from '../Firebase/firebaseConfig';
 import { calculateDrinkInfo } from '../utils/drinkPricing';
 import { isDrinkVisibleToGuest } from '../utils/menuAvailability';
 
-const HIDDEN_ROOMS = new Set([
-    'barbarossa@barapp.com',
-    'baryuliia@barapp.com',
-    'yuliia@barapp.com',
-]);
+const HIDDEN_ROOMS = new Set();
 
 const COLLECTIONS = {
     menu: 'menu',
