@@ -1,85 +1,145 @@
-import { useContext } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '@rneui/base';
-import { ColorThemeContext } from '../app/index';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import useBarStore from '../state';
+import { BARMAN_THEME as T } from '../constants/barmanTheme';
 
-const fontName = 'KyivTypeSerif-Heavy';
+const StorageItem = ({ storageItemObj, onStorageItemDialog }) => {
+    const inStock = storageItemObj.inStock === true;
+    const { updateStorageItem } = useBarStore();
 
-const StorageItem = (props) => {
-    const { storageItemObj, onStorageItemDialog } = props;
-
-    const ColorPalette = useContext(ColorThemeContext);
+    const handleToggleStock = (value) => {
+        updateStorageItem(storageItemObj.id, {
+            ...storageItemObj,
+            inStock: value,
+        });
+    };
 
     return (
-        <Pressable
-            style={[
-                styles.storageItemBox,
-                {
-                    backgroundColor:
-                        ColorPalette.main.lightText_listItemsBackground,
-                },
-            ]}
-            onPress={() => onStorageItemDialog(storageItemObj.id)}>
-            <View style={styles.innerContainer}>
-                <View>
-                    <View
-                        style={{
-                            flex: 3,
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            // flexDirection: 'row',
-                            // flexWrap: 'wrap',
-                        }}>
-                        <Text style={styles.storageItemName}>
-                            {storageItemObj.name}{' '}
-                            <Text style={styles.storageItemText}>
-                                {storageItemObj.inStock
-                                    ? '(Наявне)'
-                                    : '(Не наявне)'}
-                            </Text>
-                        </Text>
-                    </View>
+        <View style={[styles.card, !inStock && styles.cardOutOfStock]}>
+            <Pressable
+                style={({ pressed }) => [
+                    styles.bodyPressable,
+                    pressed && { opacity: 0.85 },
+                ]}
+                onPress={() => onStorageItemDialog(storageItemObj.id)}>
+                <View style={styles.topRow}>
+                    <Text style={styles.name} numberOfLines={2}>
+                        {storageItemObj.name}
+                    </Text>
+                </View>
 
-                    <Text style={styles.storageItemText}>
-                        {"Об'єм: " + storageItemObj.volume + ' л'}
+                <Text style={styles.typeText} numberOfLines={2}>
+                    {storageItemObj.type}
+                </Text>
+
+                <View style={styles.footerRow}>
+                    <Text style={styles.volumeText}>
+                        Об’єм: {storageItemObj.volume} л
                     </Text>
-                    <Text style={styles.storageItemText}>
-                        {'Тип: ' + storageItemObj.type}
+                    <Text style={styles.priceText}>
+                        {storageItemObj.price} грн
                     </Text>
                 </View>
-                <View>
-                    <Text style={styles.storageItemPriceText}>
-                        {storageItemObj.price + ' грн'}
-                    </Text>
-                </View>
+            </Pressable>
+
+            <View style={styles.switchCol}>
+                <Switch
+                    value={inStock}
+                    onValueChange={handleToggleStock}
+                    trackColor={{
+                        false: T.surfaceElevated,
+                        true: 'rgba(255, 237, 210, 0.35)',
+                    }}
+                    thumbColor={inStock ? T.accent : T.textMuted}
+                    activeThumbColor={T.accent}
+                />
+                <Text
+                    style={[
+                        styles.switchLabel,
+                        {
+                            color: inStock
+                                ? T.status.ready.text
+                                : T.status.cancelled.text,
+                        },
+                    ]}>
+                    {inStock ? 'Є' : 'Немає'}
+                </Text>
             </View>
-        </Pressable>
+        </View>
     );
 };
 
 export default StorageItem;
 
 const styles = StyleSheet.create({
-    storageItemBox: {
-        height: 100,
-        width: '95%',
-        borderRadius: 10,
-        marginTop: 10,
-        borderColor: 'white',
+    card: {
+        width: '100%',
+        minHeight: 112,
+        backgroundColor: T.surface,
+        borderRadius: 14,
         borderWidth: 1,
-    },
-    storageItemName: {
-        fontFamily: fontName,
-        fontSize: 20,
-        textAlign: 'center',
-    },
-    innerContainer: {
-        flex: 1,
-        margin: '1%',
-        justifyContent: 'space-between',
+        borderColor: T.border,
+        padding: 14,
         flexDirection: 'row',
         alignItems: 'center',
+        gap: 12,
     },
-    storageItemText: { fontFamily: fontName, fontSize: 14, flex: 1 },
-    storageItemPriceText: { fontFamily: fontName, fontSize: 18 },
+    cardOutOfStock: {
+        opacity: 0.72,
+    },
+    bodyPressable: {
+        flex: 1,
+        minWidth: 0,
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    topRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        justifyContent: 'space-between',
+        gap: 8,
+    },
+    name: {
+        fontFamily: T.fontSans,
+        fontSize: 16,
+        fontWeight: '700',
+        color: T.textPrimary,
+        flex: 1,
+        lineHeight: 21,
+    },
+    typeText: {
+        fontFamily: T.fontSans,
+        fontSize: 13,
+        color: T.textSecondary,
+    },
+    footerRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingTop: 6,
+        borderTopWidth: 1,
+        borderTopColor: T.border,
+    },
+    volumeText: {
+        fontFamily: T.fontSans,
+        fontSize: 13,
+        color: T.textMuted,
+        fontVariant: ['tabular-nums'],
+    },
+    priceText: {
+        fontFamily: T.fontSans,
+        fontSize: 16,
+        fontWeight: '700',
+        color: T.accent,
+        fontVariant: ['tabular-nums'],
+    },
+    switchCol: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 4,
+    },
+    switchLabel: {
+        fontFamily: T.fontSans,
+        fontSize: 11,
+        fontWeight: '600',
+    },
 });

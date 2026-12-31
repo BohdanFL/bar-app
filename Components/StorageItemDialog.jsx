@@ -1,9 +1,17 @@
-import { useContext, useState } from 'react';
-import { Text, StyleSheet, View } from 'react-native';
-import { Button, Dialog, Divider, Input } from '@rneui/base';
-import { ColorThemeContext } from '../app/index';
+import { useState } from 'react';
+import {
+    Text,
+    StyleSheet,
+    View,
+    TextInput,
+    Pressable,
+    Switch,
+    Platform,
+} from 'react-native';
+import { Dialog } from '@rneui/base';
 import AlertDialog from './AlertDialog';
-import Checkbox from 'expo-checkbox';
+import ConfirmDialog from './ConfirmDialog';
+import { BARMAN_THEME as T } from '../constants/barmanTheme';
 
 const StorageItemDialog = ({
     isVisible,
@@ -14,17 +22,13 @@ const StorageItemDialog = ({
     onUpdateStorageItem,
     onRemoveStorageItem,
 }) => {
-    const ColorPalette = useContext(ColorThemeContext);
-    const dividerWidth = 10;
-    const textColor = { color: ColorPalette.main.darkText };
-
     const [name, setName] = useState(storageItem.name || '');
     const [type, setType] = useState(storageItem.type || '');
-    const [volume, setVolume] = useState(storageItem.volume || '');
-    const [price, setPrice] = useState(storageItem.price || '');
-    const [inStock, setInStock] = useState(storageItem.inStock || false);
-
+    const [volume, setVolume] = useState(String(storageItem.volume ?? ''));
+    const [price, setPrice] = useState(String(storageItem.price ?? ''));
+    const [inStock, setInStock] = useState(storageItem.inStock ?? true);
     const [alertVisible, setAlertVisible] = useState(false);
+    const [confirmDeleteVisible, setConfirmDeleteVisible] = useState(false);
 
     const isValid = () => {
         const maxNameLength = 40;
@@ -32,8 +36,10 @@ const StorageItemDialog = ({
         const maxVolume = 10;
         const maxPrice = 1000000;
 
-        if (name.length === 0 || name.length > maxNameLength) return false;
-        if (type.length === 0 || type.length > maxTypeLength) return false;
+        if (name.trim().length === 0 || name.length > maxNameLength)
+            return false;
+        if (type.trim().length === 0 || type.length > maxTypeLength)
+            return false;
         if (
             parseFloat(volume) <= 0 ||
             parseFloat(volume) > maxVolume ||
@@ -49,261 +55,149 @@ const StorageItemDialog = ({
         return true;
     };
 
-    const handleBackdropPress = () => {
+    const handleSave = () => {
+        if (!isValid()) {
+            setAlertVisible(true);
+            return;
+        }
+        const payload = {
+            name: name.trim(),
+            type: type.trim(),
+            volume,
+            price,
+            inStock,
+        };
+        if (isNew) {
+            onAddStorageItem({ id: Date.now(), ...payload });
+        } else {
+            onUpdateStorageItem(storageItem.id, payload);
+        }
         setIsVisible(false);
     };
 
+    const isMainDialogVisible =
+        Platform.OS === 'web'
+            ? isVisible
+            : isVisible && !alertVisible && !confirmDeleteVisible;
+
     return (
         <>
-            <AlertDialog
-                visible={alertVisible}
-                setVisible={setAlertVisible}
-                alertText={
-                    "Вимоги до форми:\n1. Назва напою (до 40 символів)\n2. Тип напою (до 50 символів).\n3. Числове значення для об'єму (менше 10).\n4. Числове значення для ціни (менше 1 млн)."
-                }
-                alertTitle={'Неправильно заповнено форму!'}
-            />
             <Dialog
-                isVisible={isVisible}
-                overlayStyle={[
-                    styles.dialogWindow,
-                    {
-                        backgroundColor:
-                            ColorPalette.main.buttons_modalBackground,
-                    },
-                ]}
+                isVisible={isMainDialogVisible}
+                overlayStyle={styles.dialogWindow}
                 animationType="fade"
-                onBackdropPress={handleBackdropPress}>
-                <View
-                    style={{
-                        flexDirection: 'row',
-                        marginHorizontal: 10,
-                        alignItems: 'center',
-                    }}>
-                    <Text style={[styles.text, textColor, { flex: 2 }]}>
-                        Назва:
-                    </Text>
-                    <Input
+                onBackdropPress={() => setIsVisible(false)}>
+                <Text style={styles.dialogTitle}>
+                    {isNew ? 'Нова позиція у сховищі' : 'Редагування позиції'}
+                </Text>
+
+                <View style={styles.field}>
+                    <Text style={styles.label}>Назва</Text>
+                    <TextInput
                         value={name}
-                        containerStyle={[
-                            { flex: 5 },
-                            styles.inputContainerStyle,
-                        ]}
-                        inputContainerStyle={{ borderBottomWidth: 0 }}
-                        inputStyle={styles.inputStyle}
-                        renderErrorMessage={false}
                         onChangeText={setName}
+                        style={styles.input}
+                        placeholder="Напр.: Bacardi Carta Blanca"
+                        placeholderTextColor={T.textMuted}
                     />
                 </View>
 
-                <Divider width={dividerWidth} />
-
-                <View
-                    style={{
-                        flexDirection: 'row',
-                        marginHorizontal: 10,
-                        alignItems: 'center',
-                    }}>
-                    <Text style={[styles.text, textColor, { flex: 2 }]}>
-                        Тип:
-                    </Text>
-                    <Input
+                <View style={styles.field}>
+                    <Text style={styles.label}>Тип (через кому)</Text>
+                    <TextInput
                         value={type}
-                        containerStyle={[
-                            { flex: 5 },
-                            styles.inputContainerStyle,
-                        ]}
-                        inputContainerStyle={{ borderBottomWidth: 0 }}
-                        inputStyle={styles.inputStyle}
-                        renderErrorMessage={false}
                         onChangeText={setType}
+                        style={styles.input}
+                        placeholder="Напр.: Ром, Білий ром"
+                        placeholderTextColor={T.textMuted}
                     />
                 </View>
 
-                <Divider width={dividerWidth} />
-
-                <View
-                    style={{
-                        flexDirection: 'row',
-                        marginHorizontal: 10,
-                        alignItems: 'center',
-                    }}>
-                    <Text style={[styles.text, textColor, { flex: 2 }]}>
-                        Об'єм:
-                    </Text>
-                    <Input
-                        keyboardType="numeric"
-                        value={volume}
-                        containerStyle={[
-                            { flex: 3 },
-                            styles.inputContainerStyle,
-                        ]}
-                        inputContainerStyle={{ borderBottomWidth: 0 }}
-                        inputStyle={styles.inputStyle}
-                        renderErrorMessage={false}
-                        onChangeText={setVolume}
-                    />
-                    <Text
-                        style={[
-                            styles.text,
-                            textColor,
-                            { flex: 2, textAlign: 'center' },
-                        ]}>
-                        л
-                    </Text>
-                </View>
-
-                <Divider width={dividerWidth} />
-
-                <View
-                    style={{
-                        flexDirection: 'row',
-                        marginHorizontal: 10,
-                        alignItems: 'center',
-                    }}>
-                    <Text style={[styles.text, textColor, { flex: 2 }]}>
-                        Ціна:
-                    </Text>
-                    <Input
-                        keyboardType="numeric"
-                        value={price}
-                        containerStyle={[
-                            { flex: 3 },
-                            styles.inputContainerStyle,
-                        ]}
-                        inputContainerStyle={{ borderBottomWidth: 0 }}
-                        inputStyle={styles.inputStyle}
-                        renderErrorMessage={false}
-                        onChangeText={setPrice}
-                    />
-                    <Text
-                        style={[
-                            styles.text,
-                            textColor,
-                            { flex: 2, textAlign: 'center' },
-                        ]}>
-                        грн
-                    </Text>
-                </View>
-
-                <Divider width={dividerWidth} />
-
-                <View
-                    style={{
-                        flexDirection: 'row',
-                        marginHorizontal: 10,
-                        alignItems: 'center',
-                    }}>
-                    <Text style={[styles.text, textColor, { flex: 5 }]}>
-                        У наявності:
-                    </Text>
-                    <View
-                        style={{
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flex: 2,
-                        }}>
-                        <Checkbox
-                            style={[styles.checkbox]}
-                            value={inStock}
-                            color={inStock ? '#000' : undefined}
-                            onValueChange={setInStock}
+                <View style={styles.twoCol}>
+                    <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={styles.label}>Об’єм (л)</Text>
+                        <TextInput
+                            keyboardType="numeric"
+                            value={volume}
+                            onChangeText={setVolume}
+                            style={styles.input}
+                            placeholder="0.7"
+                            placeholderTextColor={T.textMuted}
+                        />
+                    </View>
+                    <View style={[styles.field, { flex: 1 }]}>
+                        <Text style={styles.label}>Ціна (грн)</Text>
+                        <TextInput
+                            keyboardType="numeric"
+                            value={price}
+                            onChangeText={setPrice}
+                            style={styles.input}
+                            placeholder="560"
+                            placeholderTextColor={T.textMuted}
                         />
                     </View>
                 </View>
 
-                <Divider width={dividerWidth} />
-                {isNew ? (
-                    <Button
-                        title={'Додати'}
-                        buttonStyle={{
-                            backgroundColor:
-                                ColorPalette.main.background_modalButtons,
+                <View style={styles.switchRow}>
+                    <Text style={styles.label}>У наявності</Text>
+                    <Switch
+                        value={inStock}
+                        onValueChange={setInStock}
+                        trackColor={{
+                            false: T.bg,
+                            true: 'rgba(255, 237, 210, 0.35)',
                         }}
-                        titleStyle={[
-                            {
-                                color: ColorPalette.main
-                                    .lightText_listItemsBackground,
-                            },
-                            styles.text,
-                        ]}
-                        containerStyle={[
-                            styles.buttonContainer,
-                            { width: '50%' },
-                        ]}
-                        onPressOut={() => {
-                            if (isValid()) {
-                                onAddStorageItem({
-                                    id: Date.now(),
-                                    name,
-                                    type,
-                                    volume,
-                                    price,
-                                    inStock,
-                                });
-                                setIsVisible(false);
-                            } else {
-                                setAlertVisible(true);
-                            }
-                        }}
+                        thumbColor={inStock ? T.accent : T.textMuted}
+                        activeThumbColor={T.accent}
                     />
-                ) : (
-                    <View style={{ flexDirection: 'row' }}>
-                        <Button
-                            title={'Зберегти'}
-                            buttonStyle={{
-                                backgroundColor:
-                                    ColorPalette.main.background_modalButtons,
-                            }}
-                            titleStyle={[
-                                {
-                                    color: ColorPalette.main
-                                        .lightText_listItemsBackground,
-                                },
-                                styles.text,
+                </View>
+
+                <View style={styles.actionsRow}>
+                    {!isNew && (
+                        <Pressable
+                            style={({ pressed }) => [
+                                styles.dangerBtn,
+                                pressed && { opacity: 0.85 },
                             ]}
-                            containerStyle={[
-                                styles.buttonContainer,
-                                styles.buttonMargin,
-                            ]}
-                            onPress={() => {
-                                if (isValid()) {
-                                    onUpdateStorageItem(storageItem.id, {
-                                        name,
-                                        type,
-                                        volume,
-                                        price,
-                                        inStock,
-                                    });
-                                    setIsVisible(false);
-                                } else {
-                                    setAlertVisible(true);
-                                }
-                            }}
-                        />
-                        <Button
-                            title={'Видалити'}
-                            buttonStyle={{
-                                backgroundColor: ColorPalette.main.notButtons,
-                            }}
-                            titleStyle={[
-                                {
-                                    color: 'black',
-                                },
-                                styles.text,
-                            ]}
-                            containerStyle={[
-                                styles.buttonContainer,
-                                styles.buttonMargin,
-                            ]}
-                            onPress={() => {
-                                onRemoveStorageItem(storageItem.id);
-                                setIsVisible(false);
-                            }}
-                        />
-                    </View>
-                )}
+                            onPress={() => setConfirmDeleteVisible(true)}>
+                            <Text style={styles.dangerBtnText}>Видалити</Text>
+                        </Pressable>
+                    )}
+                    <Pressable
+                        style={({ pressed }) => [
+                            styles.primaryBtn,
+                            pressed && { opacity: 0.88 },
+                        ]}
+                        onPress={handleSave}>
+                        <Text style={styles.primaryBtnText}>
+                            {isNew ? 'Додати' : 'Зберегти'}
+                        </Text>
+                    </Pressable>
+                </View>
             </Dialog>
+            {alertVisible && (
+                <AlertDialog
+                    visible={alertVisible}
+                    setVisible={setAlertVisible}
+                    alertText={
+                        "Вимоги до форми:\n1. Назва напою (до 40 символів)\n2. Тип напою (до 50 символів).\n3. Числове значення для об'єму (менше 10).\n4. Числове значення для ціни (менше 1 млн)."
+                    }
+                    alertTitle={'Неправильно заповнено форму'}
+                />
+            )}
+            {confirmDeleteVisible && (
+                <ConfirmDialog
+                    visible={confirmDeleteVisible}
+                    setVisible={setConfirmDeleteVisible}
+                    confirmationText={`Видалити позицію "${storageItem.name}" зі сховища?`}
+                    trueOptionText="Видалити"
+                    falseOptionText="Ні"
+                    callback={() => {
+                        onRemoveStorageItem(storageItem.id);
+                        setIsVisible(false);
+                    }}
+                />
+            )}
         </>
     );
 };
@@ -312,59 +206,85 @@ export default StorageItemDialog;
 
 const styles = StyleSheet.create({
     dialogWindow: {
+        width: '92%',
+        maxWidth: 460,
+        borderRadius: 16,
+        padding: 22,
+        gap: 14,
+        backgroundColor: T.surface,
+        borderWidth: 1,
+        borderColor: T.borderStrong,
+    },
+    dialogTitle: {
+        fontFamily: T.fontDisplay,
+        fontSize: 20,
+        color: T.textPrimary,
+        marginBottom: 2,
+    },
+    field: {
+        width: '100%',
+        gap: 6,
+    },
+    twoCol: {
+        flexDirection: 'row',
+        gap: 12,
+        width: '100%',
+    },
+    label: {
+        fontFamily: T.fontSans,
+        fontSize: 13,
+        fontWeight: '600',
+        color: T.textSecondary,
+    },
+    input: {
+        width: '100%',
+        backgroundColor: T.bg,
+        borderWidth: 1,
+        borderColor: T.borderStrong,
+        borderRadius: 10,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        fontFamily: T.fontSans,
+        fontSize: 14,
+        color: T.textPrimary,
+    },
+    switchRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 4,
+    },
+    actionsRow: {
+        flexDirection: 'row',
+        gap: 10,
+        marginTop: 6,
+    },
+    primaryBtn: {
+        flex: 1,
+        backgroundColor: T.accent,
+        paddingVertical: 11,
+        borderRadius: 10,
         alignItems: 'center',
     },
-    text: {
-        fontFamily: 'KyivTypeSerif-Heavy',
-        textAlign: 'left',
+    primaryBtnText: {
+        fontFamily: T.fontSans,
         fontSize: 14,
+        fontWeight: '700',
+        color: T.accentText,
     },
-    flex1: {
+    dangerBtn: {
         flex: 1,
+        backgroundColor: T.dangerSoft,
+        borderWidth: 1,
+        borderColor: T.status.cancelled.border,
+        paddingVertical: 11,
+        borderRadius: 10,
+        alignItems: 'center',
     },
-    flex2: {
-        flex: 2,
-    },
-    addButtonContainer: {
-        width: '100%',
-        height: 30,
-    },
-    addButton: {
-        margin: 0,
-        padding: 0,
-        backgroundColor: 'white',
-    },
-    buttonContainer: {
-        marginVertical: '2%',
-        borderRadius: 5,
-        shadowColor: '#000',
-
-        shadowOffset: {
-            width: 0,
-            height: 12,
-        },
-        shadowOpacity: 0.58,
-        shadowRadius: 16.0,
-        elevation: 24,
-    },
-    buttonMargin: {
-        marginHorizontal: '5%',
-    },
-    inputContainerStyle: {
-        justifyContent: 'center',
-        minHeight: 0,
-        paddingHorizontal: 0,
-    },
-    inputStyle: {
-        backgroundColor: 'white',
-        fontFamily: 'KyivTypeSerif-Heavy',
-        paddingHorizontal: 0,
-        minHeight: 0,
-        fontSize: 12,
-        textAlign: 'center',
-        color: 'black',
-    },
-    checkbox: {
-        backgroundColor: 'white',
+    dangerBtnText: {
+        fontFamily: T.fontSans,
+        fontSize: 14,
+        fontWeight: '600',
+        color: T.status.cancelled.text,
     },
 });

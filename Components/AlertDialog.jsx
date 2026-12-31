@@ -1,76 +1,73 @@
-import { useContext } from "react";
-import { Text, StyleSheet } from "react-native";
-import { Dialog } from "@rneui/base";
-import { ColorThemeContext } from "../app/index";
+import { Text, StyleSheet, Pressable } from 'react-native';
+import { Dialog } from '@rneui/base';
+import { BARMAN_THEME as T } from '../constants/barmanTheme';
 
 const AlertDialog = ({
-  visible,
-  setVisible,
-  alertText,
-  alertTitle = "Попередження",
+    visible,
+    setVisible,
+    alertText,
+    alertTitle = 'Попередження',
 }) => {
-  const ColorPalette = useContext(ColorThemeContext);
-
-  return (
-    <Dialog
-      isVisible={visible}
-      onBackdropPress={setVisible}
-      overlayStyle={[
-        styles.window,
-        { backgroundColor: ColorPalette.main.buttons_modalBackground },
-      ]}
-    >
-      <Text
-        style={[
-          styles.text,
-          {
-            fontSize: 24,
-            fontFamily: "KyivTypeTitling-Bold",
-            color: ColorPalette.main.darkText,
-          },
-        ]}
-      >
-        {alertTitle}
-      </Text>
-      <Text
-        style={[
-          styles.text,
-          {
-            color: ColorPalette.main.darkText,
-          },
-        ]}
-      >
-        {alertText}
-      </Text>
-    </Dialog>
-  );
+    return (
+        <Dialog
+            isVisible={visible}
+            onBackdropPress={() => setVisible(false)}
+            overlayStyle={styles.window}>
+            <Text style={styles.title}>{alertTitle}</Text>
+            <Text style={styles.text}>{alertText}</Text>
+            <Pressable
+                style={({ pressed }) => [
+                    styles.okBtn,
+                    pressed && { opacity: 0.88 },
+                ]}
+                onPress={() => setVisible(false)}>
+                <Text style={styles.okBtnText}>Ок</Text>
+            </Pressable>
+        </Dialog>
+    );
 };
 
 export default AlertDialog;
 
 const styles = StyleSheet.create({
-  window: {
-    alignItems: "center",
-  },
-  text: {
-    textAlign: "center",
-    fontSize: 18,
-    width: "90%",
-    marginVertical: 20,
-    fontFamily: "KyivTypeSerif-Heavy",
-  },
-  buttonContainer: {
-    marginVertical: "2%",
-    marginHorizontal: 20,
-    width: 80,
-    borderRadius: 10,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 12,
+    window: {
+        alignItems: 'center',
+        width: '92%',
+        maxWidth: 420,
+        borderRadius: 16,
+        padding: 22,
+        gap: 14,
+        backgroundColor: T.surface,
+        borderWidth: 1,
+        borderColor: T.borderStrong,
     },
-    shadowOpacity: 0.58,
-    shadowRadius: 16.0,
-    elevation: 24,
-  },
+    title: {
+        textAlign: 'center',
+        fontSize: 19,
+        fontFamily: T.fontDisplay,
+        color: T.textPrimary,
+    },
+    text: {
+        textAlign: 'center',
+        fontSize: 14,
+        width: '100%',
+        lineHeight: 21,
+        fontFamily: T.fontSans,
+        color: T.textSecondary,
+    },
+    okBtn: {
+        marginTop: 4,
+        paddingHorizontal: 28,
+        paddingVertical: 10,
+        borderRadius: 10,
+        backgroundColor: T.accent,
+        minWidth: 110,
+        alignItems: 'center',
+    },
+    okBtnText: {
+        fontFamily: T.fontSans,
+        fontSize: 14,
+        fontWeight: '700',
+        color: T.accentText,
+    },
 });

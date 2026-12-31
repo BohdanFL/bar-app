@@ -1,156 +1,186 @@
-import { useState, useContext, useEffect } from 'react';
-import { StyleSheet, View, TouchableOpacity } from 'react-native';
-import { Input } from '@rneui/base';
-import DropDownPicker from 'react-native-dropdown-picker';
-import { ColorThemeContext } from '../app/index';
-import Checkbox from 'expo-checkbox';
+import { useState, useEffect } from 'react';
+import { StyleSheet, View, Pressable, Text, TextInput } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { BARMAN_THEME as T } from '../constants/barmanTheme';
+
+const UNITS = ['мл', 'шт', 'г'];
 
 const Ingredient = ({ item, onDelete, onUpdateIngredient }) => {
     const [isChecked, setChecked] = useState(item.isRequired || false);
-
-    const [dropdownValue, setDropdownValue] = useState(item.units || null);
-    const [open, setOpen] = useState(false);
-    const [items, setItems] = useState([
-        { label: 'мл', value: 'мл' },
-        { label: 'шт', value: 'шт' },
-        { label: 'г', value: 'г' },
-    ]);
-
-    useEffect(
-        () => onUpdateIngredient(item.id, 'units', dropdownValue),
-        [dropdownValue]
-    );
 
     useEffect(
         () => onUpdateIngredient(item.id, 'isRequired', isChecked),
         [isChecked]
     );
 
-    const ColorPalette = useContext(ColorThemeContext);
+    const currentUnit = UNITS.includes(item.units) ? item.units : 'мл';
+
+    const cycleUnit = () => {
+        const idx = UNITS.indexOf(currentUnit);
+        const nextUnit = UNITS[(idx + 1) % UNITS.length];
+        onUpdateIngredient(item.id, 'units', nextUnit);
+    };
 
     return (
-        <TouchableOpacity
-            style={styles.ingredientContainer}
-            onLongPress={() => onDelete(item.id)}>
-            <Input
+        <View style={styles.row}>
+            <TextInput
                 value={item.name}
-                containerStyle={[styles.flex2, styles.inputContainerStyle]}
-                inputContainerStyle={{ borderBottomWidth: 0 }}
-                inputStyle={styles.inputStyle}
-                renderErrorMessage={false}
+                style={styles.nameInput}
                 onChangeText={(text) =>
                     onUpdateIngredient(item.id, 'name', text)
                 }
                 placeholder="Назва"
+                placeholderTextColor={T.textMuted}
             />
-            {typeof str === 'str'}
-            <Input
-                keyboardType="numeric"
-                value={item.quantity}
-                containerStyle={[styles.flex1, styles.inputContainerStyle]}
-                inputContainerStyle={{ borderBottomWidth: 0 }}
-                inputStyle={styles.inputStyle}
-                renderErrorMessage={false}
-                onChangeText={(text) => {
-                    if (isNaN(text[text.length - 1])) {
-                        tempText = text.slice(0, -1);
-                    }
-                    onUpdateIngredient(item.id, 'quantity', text);
-                }}
-                placeholder="0"
-            />
-            <View
-                style={[
-                    styles.flex1,
-                    {
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    },
-                ]}>
-                <DropDownPicker
-                    listMode="MODAL"
-                    open={open}
-                    value={item.units}
-                    items={items}
-                    setOpen={setOpen}
-                    setValue={setDropdownValue}
-                    setItems={setItems}
-                    textStyle={{ fontSize: 12 }}
-                    arrowIconStyle={{ width: 10 }}
-                    placeholder={item.units ? item.units : '-'}
-                    style={[
-                        styles.dropDownStyle,
-                        {
-                            backgroundColor: ColorPalette.main.grey,
-                        },
-                    ]}
-                    tickIconStyle={{ width: 0 }}
-                    dropDownContainerStyle={{
-                        backgroundColor: ColorPalette.main.grey,
-                        borderWidth: 1,
+
+            <View style={styles.amountGroup}>
+                <TextInput
+                    keyboardType="numeric"
+                    value={String(item.quantity ?? '')}
+                    style={styles.qtyInput}
+                    onChangeText={(text) => {
+                        const sanitized = text.replace(/[^0-9.]/g, '');
+                        onUpdateIngredient(item.id, 'quantity', sanitized);
                     }}
+                    placeholder="0"
+                    placeholderTextColor={T.textMuted}
                 />
+                <Pressable
+                    style={({ pressed }) => [
+                        styles.unitChip,
+                        pressed && { opacity: 0.75 },
+                    ]}
+                    onPress={cycleUnit}
+                    accessibilityLabel="Змінити одиницю виміру">
+                    <Text style={styles.unitText}>{currentUnit}</Text>
+                    <Ionicons
+                        name="chevron-expand"
+                        size={12}
+                        color={T.accent}
+                    />
+                </Pressable>
             </View>
 
-            <View
-                style={[
-                    styles.flex1,
-                    { alignItems: 'center', justifyContent: 'center' },
-                ]}>
-                <Checkbox
-                    style={[styles.checkbox]}
-                    value={isChecked}
-                    color={isChecked ? '#000' : undefined}
-                    onValueChange={setChecked}
+            <Pressable
+                style={({ pressed }) => [
+                    styles.reqBtn,
+                    isChecked && styles.reqBtnActive,
+                    pressed && { opacity: 0.8 },
+                ]}
+                onPress={() => setChecked(!isChecked)}
+                accessibilityLabel="Перевіряти наявність">
+                <Ionicons
+                    name={
+                        isChecked
+                            ? 'checkmark-circle'
+                            : 'checkmark-circle-outline'
+                    }
+                    size={18}
+                    color={isChecked ? T.accent : T.textMuted}
                 />
-            </View>
-        </TouchableOpacity>
+            </Pressable>
+
+            <Pressable
+                style={({ pressed }) => [
+                    styles.deleteBtn,
+                    pressed && { opacity: 0.75 },
+                ]}
+                onPress={() => onDelete(item.id)}
+                accessibilityLabel="Видалити інгредієнт">
+                <Ionicons
+                    name="close"
+                    size={16}
+                    color={T.status.cancelled.text}
+                />
+            </Pressable>
+        </View>
     );
 };
 
 export default Ingredient;
 
 const styles = StyleSheet.create({
-    ingredientContainer: {
+    row: {
         width: '100%',
-        minHeight: 30,
         flexDirection: 'row',
         alignItems: 'center',
+        gap: 6,
+        paddingVertical: 6,
+        borderBottomWidth: 1,
+        borderBottomColor: T.border,
     },
-    flex1: {
+    nameInput: {
         flex: 1,
+        minWidth: 0,
+        backgroundColor: T.bg,
+        borderWidth: 1,
+        borderColor: T.border,
+        borderRadius: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 7,
+        fontFamily: T.fontSans,
+        fontSize: 13,
+        color: T.textPrimary,
     },
-    flex2: {
-        flex: 2,
+    amountGroup: {
+        width: 102,
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: T.bg,
+        borderWidth: 1,
+        borderColor: T.border,
+        borderRadius: 8,
+        overflow: 'hidden',
     },
-    text: {
+    qtyInput: {
+        flex: 1,
+        minWidth: 0,
+        paddingHorizontal: 6,
+        paddingVertical: 7,
+        fontFamily: T.fontSans,
+        fontSize: 13,
+        color: T.textPrimary,
         textAlign: 'center',
-        fontFamily: 'KyivTypeSerif-Medium',
-        fontSize: 10,
+        fontVariant: ['tabular-nums'],
     },
-    dropDownStyle: {
-        width: '90%',
-        paddingHorizontal: 4,
-        paddingVertical: 0,
-        minHeight: 0,
-        borderWidth: 0,
-        borderRadius: 0,
-    },
-    inputContainerStyle: {
+    unitChip: {
+        flexDirection: 'row',
+        gap: 2,
+        paddingHorizontal: 7,
+        paddingVertical: 7,
+        backgroundColor: T.surfaceElevated,
+        borderLeftWidth: 1,
+        borderLeftColor: T.border,
+        alignItems: 'center',
         justifyContent: 'center',
-        minHeight: 0,
-        paddingHorizontal: 0,
+        minWidth: 46,
     },
-    inputStyle: {
-        backgroundColor: 'white',
-        fontFamily: 'KyivTypeSerif-Medium',
-        paddingHorizontal: 0,
-        minHeight: 0,
-        fontSize: 10,
-        textAlign: 'center',
-        color: 'black',
+    unitText: {
+        fontFamily: T.fontSans,
+        fontSize: 12,
+        fontWeight: '700',
+        color: T.accent,
     },
-    checkbox: {
-        backgroundColor: 'white',
+    reqBtn: {
+        width: 30,
+        height: 32,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: T.bg,
+        borderWidth: 1,
+        borderColor: T.border,
+    },
+    reqBtnActive: {
+        backgroundColor: T.accentSoft,
+        borderColor: T.borderStrong,
+    },
+    deleteBtn: {
+        width: 28,
+        height: 32,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: T.dangerSoft,
     },
 });

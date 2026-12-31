@@ -1,7 +1,13 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useRef } from "react";
+import { ActivityIndicator, View } from "react-native";
 import { Slot } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import { useFonts } from "expo-font";
 import { Audio } from "expo-av";
+import useBarStore from "../state";
+import useSessionStore from "../state/sessionStore";
+
+const ColorPalette = require("../assets/color_palette.json");
 
 SplashScreen.preventAutoHideAsync();
 
@@ -13,12 +19,26 @@ const musicTracks = [
 ];
 
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    "KyivTypeTitling-Bold": require("../assets/fonts/KyivTypeTitling-Bold.ttf"),
+    "KyivTypeSerif-Heavy": require("../assets/fonts/KyivTypeSerif-Heavy.ttf"),
+    "KyivTypeSerif-Medium": require("../assets/fonts/KyivTypeSerif-Medium.ttf"),
+  });
+
+  const { guestSessionActive, guestUsername, barmanEmail } = useSessionStore();
+  const { setGuest } = useBarStore();
+
   useEffect(() => {
-    const prepare = async () => {
-      await SplashScreen.hideAsync();
-    };
-    prepare();
-  }, []);
+    if (guestSessionActive && barmanEmail) {
+      setGuest(guestUsername, barmanEmail);
+    }
+  }, [guestSessionActive, guestUsername, barmanEmail]);
+
+  useEffect(() => {
+    if (fontsLoaded) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded]);
 
   const soundRef = useRef(null);
 
@@ -64,6 +84,21 @@ export default function RootLayout() {
       }
     };
   }, []);
+
+  if (!fontsLoaded) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: ColorPalette.main.background_modalButtons,
+        }}
+      >
+        <ActivityIndicator size="large" color="#ffffff" />
+      </View>
+    );
+  }
 
   return <Slot />;
 }

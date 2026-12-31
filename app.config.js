@@ -17,7 +17,10 @@ export default () => ({
                 backgroundColor: '#ffffff',
             },
         },
-        web: {},
+        web: {
+            bundler: 'metro',
+            output: 'single',
+        },
         plugins: [
             'expo-router',
             'expo-font',
